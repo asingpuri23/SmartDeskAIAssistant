@@ -41,5 +41,5 @@ def synthesizer_node(state: SmartdeskAIState) -> dict:
 
     return {
         "final_answer": final.content,
-        "messages": [final],
+        "messages": [final]
     }

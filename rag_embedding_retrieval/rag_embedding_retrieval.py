@@ -71,7 +71,7 @@ class RAGRetriever:
                                                                             using='text-sparse',
                                                                             limit=top_k,
                                                                             with_payload=True)])
-          print(search_results)
+          #print(search_results)
           return [search_results[0].points, search_results[1].points]
     
     
@@ -133,6 +133,7 @@ class RAGRetriever:
         parent_dir = Path(__file__).resolve().parent.parent
         with open(parent_dir / "data/sample.json", "r") as f:
             data = json.load(f)
+        data = data[:100]
         print(type(data))
 
         self.df = pd.DataFrame( columns=["Combined_text", "sparse_Embedding", "dense_Embedding"])
@@ -163,4 +164,4 @@ class RAGRetriever:
 
 #testing the RAGRetriever class
 ragRetriever = RAGRetriever()
-ragRetriever.hybrid_search("How many leaves are available per year?", top_k=5)
+#ragRetriever.hybrid_search("How many leaves are available per year?", top_k=5)

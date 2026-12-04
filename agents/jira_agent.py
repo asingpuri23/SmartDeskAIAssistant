@@ -32,33 +32,31 @@ def jira_agent_node(state: SmartdeskAIState) -> dict:
 
     existing = state.get("jira_messages") or []
 
-    checkForRagResponse = True
-
     interrupt_response = state.get("interrupt_response", None)
     logger.info(f"Interrupt response: {interrupt_response}")
 
     if interrupt_response:
         if interrupt_response.lower() == "yes":
             logger.info("User confirmed to create a JIRA ticket. Continuing...")
-            checkForRagResponse = False
         elif interrupt_response.lower() == "no":
             logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
             return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
-    else:
-        checkForRagResponse = False
 
-    if checkForRagResponse:
-        rag_response = state.get("rag_messages", [])
-        last_rag_response = rag_response[-1] if rag_response else None
-        if last_rag_response:
+    rag_response = state.get("rag_messages", [])
+    logger.info(f"RAG response: {rag_response[-1].content if rag_response else 'No RAG response'}")
+    last_rag_response = rag_response[-1] if rag_response else None
+    if last_rag_response and (not interrupt_response):
             if ('not found' in last_rag_response.content.lower()) or ('no relevant information' in last_rag_response.content.lower() or 'couldn\'t find' in last_rag_response.content.lower()):
                 logger.info("RAG agent did not find relevant information. Invoking JIRA agent with user confirmation...")
                 user_confirmation_response = interrupt(
-                    "Should I create a JIRA ticket for this issue? Please respond with 'yes' or 'no'."
+                    "We could not find relevant information. Should I create a JIRA ticket for this issue? Please respond with 'yes' or 'no'."
                 )
-                if user_confirmation_response.lower() != 'yes':
+                if user_confirmation_response['interrupt_response'].lower() != 'yes':
                     logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
                     return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
+                else:
+                    logger.info("User confirmed to create a JIRA ticket. Continuing with JIRA agent...")
+                    interrupt_response = ""
 
     if not existing:
         # First call — conversation history is persisted via MemorySaver
@@ -86,6 +84,8 @@ def jira_agent_node(state: SmartdeskAIState) -> dict:
     if not has_tools:
         update["jira_response"] = response.content
         update["messages"] = [response]
+        
+    update["interrupt_response"] = interrupt_response  # Preserve the interrupt response for further processing
 
     return update
 

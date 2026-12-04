@@ -6,7 +6,7 @@ to the correct specialist agent(s) using LangGraph's Send() API.
 from typing import Literal
 from pydantic import BaseModel, Field
 from langchain_core.messages import SystemMessage, HumanMessage
-from langgraph.types import Command, Send
+from langgraph.types import Command, Overwrite, Send
 
 from config import llm
 from state import SmartdeskAIState
@@ -53,7 +53,14 @@ def orchestrator_node(
         "jira_messages": [],
         "rag_response": "",
         "jira_response": "",
+        "final_answer": "",
+        "interrupt_response": "",
     }
 
     sends = [Send(f"{agent}_node", clean_state) for agent in decision.agents]
-    return Command(goto=sends, update={"route": decision.agents})
+    return Command(goto=sends, update={"route": decision.agents, "rag_messages": Overwrite([]),
+            "jira_messages": Overwrite([]),
+            "rag_response": "",
+            "jira_response": "",
+            "final_answer": "",
+            "interrupt_response": ""})

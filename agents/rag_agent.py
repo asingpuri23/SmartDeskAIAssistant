@@ -89,6 +89,6 @@ def should_continue_rag(state: SmartdeskAIState) -> str:
         logger.info("RAG agent last message: %s", last.content)
         if getattr(last, "tool_calls", None):
             return "rag_tools_node"
-        elif('not found' in last.content.lower() or 'no results' in last.content.lower() or 'couldn\'t find' in last.content.lower()):
+        elif('not found' in last.content.lower() or 'no results' in last.content.lower() or 'couldn\'t find' in last.content.lower() or 'our support team' in last.content.lower() or 'search did not' in last.content.lower()):
             return "jira_agent_node"
     return "synthesizer_node"

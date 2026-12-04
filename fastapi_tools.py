@@ -9,7 +9,7 @@ from langchain_core.messages import HumanMessage, AIMessage
 agent = SmartdeskAIAssistant()
 logger = setup_logger("smartdesk-ai.fastapimain")
 app = FastAPI()
-create_chat_history()
+#create_chat_history()
 
 @app.post("/chat", response_model=QueryResponse)
 def chat(query_input: QueryInput):
@@ -21,11 +21,11 @@ def chat(query_input: QueryInput):
 
     try:
         # Convert chat history to LangChain messages
-        chat_history = get_chat_history(session_id)
-        messages = history_to_lc_messages(chat_history)
+        #chat_history = get_chat_history(session_id)
+        #messages = history_to_lc_messages(chat_history)
         # Add current user message
 
-        messages = append_message(messages, HumanMessage(content=query_input.question))
+        #messages = append_message(messages, HumanMessage(content=query_input.question))
         # Invoke the LangGraph agent
         # config = {"configurable": {"thread_id": session_id}}
         
@@ -35,16 +35,15 @@ def chat(query_input: QueryInput):
         result = agent.ask(query_input.question)
 
         # Get the last AI message
-        last_message = next((m for m in reversed(result["messages"])
-                           if isinstance(m, AIMessage)), None)
+        last_message = result
 
         if last_message:
-            answer = last_message.content
+            answer = last_message
         else:
             answer = "I apologize, but I couldn't generate a response at this time."
 
         # Store the conversation
-        insert_chat_history(session_id, query_input.question, answer, query_input.model.value)
+        #insert_chat_history(session_id, query_input.question, answer, query_input.model.value)
         logger.info(f"Session ID: {session_id}, AI Response: {answer}")
 
         return QueryResponse(answer=answer, session_id=session_id, model=query_input.model)

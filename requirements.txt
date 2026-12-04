@@ -19,3 +19,5 @@ openai
 qdrant-client
 regex
 sentence-transformers
+streamlit
+fastembed

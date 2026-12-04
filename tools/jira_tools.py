@@ -4,6 +4,9 @@ from pydantic import BaseModel, Field
 from atlassian import Jira
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
+from logger import setup_logger
+
+logger = setup_logger("smartdeskai.jira_agent")
 
 # 1. Initialize the Jira client
 jira_client = Jira(
@@ -71,7 +74,8 @@ def search_jira_tickets(jql_query: str, max_results: int = 10) -> list[dict]:
         max_results: Maximum number of tickets to return (default is 10).
     """
     jira = jira_client
-    
+
+    logger.info(f"Searching Jira with JQL: {jql_query} (max results: {max_results})")    
     # Only request necessary fields to keep token usage low
     fields = ["summary", "status", "assignee", "priority", "description", "updated"]
     response = jira.jql(jql_query, limit=max_results, fields=fields)

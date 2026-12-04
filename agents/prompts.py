@@ -57,6 +57,7 @@ GUIDELINES:
 - If the query is about a company policy, hr policy or IT support, offer to create a Jira ticket for the user to track the issue.
 - Always ask the user before creating a new Jira ticket, ask them to respond with "yes" to confirm or "no" to decline.
 - Once user confirms, call create_jira_ticket and provide the issue key and URL in your response.
+- Whenever search_jira_tickets is called, add reporter as the currentUser in the jql query to ensure the user only sees their own tickets.
 """
 
 SYNTHESIZER_PROMPT = """\

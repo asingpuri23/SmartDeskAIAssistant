@@ -5,6 +5,14 @@ main.py — SmartDesk-AI Assistant entry point.
 
 import argparse
 import uuid
+import os
+from dotenv import load_dotenv
+
+from agents.prompts import EMAIL_INTERRUPT, JIRA_CONFIRMATION_INTERRUPT
+load_dotenv()
+#os.environ["LANGSMITH_TRACING"] = "true"
+#os.environ["LANGSMITH_API_KEY"] = os.environ.get("LANGSMITH_API_KEY", "")
+#os.environ["LANGSMITH_PROJECT"] ="smartdesk-ai-agent"
 
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 from langgraph.types import Command
@@ -23,7 +31,7 @@ openai_client = OpenAI()
 
 
 SAFE_FALLBACK = (
-    "I'm sorry, I can only answer questions about IT support or create a JIRA ticket. "
+    "I'm sorry, I can only answer questions about IT support or create/inquire about a JIRA ticket. "
 )
 
 
@@ -42,6 +50,11 @@ class SmartdeskAIAssistant:
     def __init__(self):
         logger.info("Initializing SmartDesk-AI Assistant...")
         self.graph = build_graph()
+
+        png_bytes = self.graph.get_graph().draw_mermaid_png()
+        with open("agent_graph.png", "wb") as f:
+            f.write(png_bytes)
+
         self.thread_id = str(uuid.uuid4())
 
     @property
@@ -53,18 +66,30 @@ class SmartdeskAIAssistant:
         self.thread_id = str(uuid.uuid4())
         logger.info("Conversation reset (thread: %s)", self.thread_id[:8])
 
+    def is_email_valid(self, email: str) -> bool:
+        """Check if the provided email is valid."""
+        import re
+        if(email == ""):
+            return False
+        email_regex = r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
+        return re.match(email_regex, email) is not None
+
+
     def invoke_graph(self, query, config) -> str:
         """Invoke the graph with a query and return the final answer."""
         logger.info("Config value: %s", config)
         #self._config = config
-        if ((query != "Yes" and query != "yes") and (query != "No" and query != "no")):
+        if (("yes" not in query.lower()) and ("no" not in query.lower()) and (not self.is_email_valid(query))):
             result = self.graph.invoke(
                 {"messages": [HumanMessage(content=query)], "user_query": query},
                 config,
             )
+        elif self.is_email_valid(query):
+            logger.info("Resuming graph with user email: %s", query)
+            result = self.graph.invoke(Command(resume={"user_email": query}),  config)
         else:
-            logger.info("Resuming graph with user input: %s", query)
-            result = self.graph.invoke(Command(update={"interrupt_response": query}, resume={"interrupt_response": query}),  config)
+            logger.info("Resuming graph with user input for jira confirmation: %s", query)
+            result = self.graph.invoke(Command(resume=query),  config)
             answer = result.get("final_answer", "Sorry, I could not process your request.")
             logger.info("Final answer: %s", answer)
             return answer
@@ -107,24 +132,38 @@ class SmartdeskAIAssistant:
             {"messages": [HumanMessage(content=query)], "user_query": query},
             self._config,
         )
+        #logger.info("Initial graph result: %s", result)
 
-        # Check for HITL interrupts (e.g. order agent asking for an ID)
-        snapshot = self.graph.get_state(self._config)
-        for task in snapshot.tasks:
-            if not getattr(task, "interrupts", None):
-                continue
-            for intr in task.interrupts:
-                prompt = intr.value
+        res_2 = None
+        final_res = None
+        is_valid_email_avail = False
+        if ("__interrupt__" in result and "Should I create" in result["__interrupt__"][0].value):
+            is_valid_email_avail = True
+            res_2 = result
+            
+        if not is_valid_email_avail and "__interrupt__" in result:
+            #print("Interrupt 1 Payload:", result["__interrupt__"][0].value)
+            input_1 = None
+            while not input_1 or not self.is_email_valid(input_1):
+                input_1 = input(EMAIL_INTERRUPT)
+                if not self.is_email_valid(input_1):
+                    print("Invalid email format. Please try again.")
 
-                # Collect user response via mic or keyboard
-                user_input = input(f"\n{prompt}\nYou > ").strip() or "unknown"
+            res_2 = self.graph.invoke(
+                Command(resume={"user_email": input_1}),
+                config=self._config,
+            )
+            result = res_2
+        if res_2 and "__interrupt__" in res_2:
+                #print("Interrupt 2 Payload:", res_2["__interrupt__"][0].value)
 
-                logger.info("Resuming with: %s", user_input)
+                input_2 = input(JIRA_CONFIRMATION_INTERRUPT)
+                final_res = self.graph.invoke(Command(resume=input_2), config=self._config)
 
-            # Resume the graph with the user's answer
-            result = self.graph.invoke(Command(update={"interrupt_response": user_input}, resume={"interrupt_response": user_input, "messages": [SystemMessage(content=prompt), HumanMessage(content=user_input)]}), self._config)
-
-        answer = result.get("final_answer", "Sorry, I could not process your request.")
+        if (not final_res):
+            answer = result.get("final_answer", "Sorry, I could not process your request.")
+        else:
+            answer = final_res.get("final_answer", "Sorry, I could not process your request.")
 
         return answer
 

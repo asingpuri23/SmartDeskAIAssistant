@@ -2,24 +2,24 @@
 graph.py — Build and compile the SmartDesk AI LangGraph StateGraph.
 
 Graph topology (conditional edges shown as dashed):
-    START → orchestrator ─ ─ ─ ┬─ rag_agent_node ─ ─ ─ rag_tools_node ────┐
-                                │       ↑________________________ ________┘
-                                |       └─ ─ ─ ─ → jira_agent_node → jira_tools_node ──┐
-                                |       |               |______________________________|
-                                |       |               ↓                       
-                                │       └─ ─ ─ ─ → synthesizer_node → END   
+    START → orchestrator ───────┬─ rag_agent_node───────rag_tools_node ────┐
+                                │       ↑__________________________________┘
+                                |       └────────→ email_checker_node---> email_or_jira_checker → jira_agent_node → jira_tools_node ──┐
+                                |       |                     ↑─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘            |_____________________________________|
+                                |       |                                                            ↓                       
+                                │       └─────────────────────────────────────────────────────────→ synthesizer_node → END   
                                 │
-                                └─ jira_agent_node ─ ─ ─ jira_tools_node ───┐
-                                        ↑___________________________________┘
-                                        └─ ─ ─ ─ → synthesizer_node → END
+                                └─jira_agent_node ────────────────->  jira_tools_node ───┐
+                                     ↑___________________________________________________┘
+                                     └─────────→ synthesizer_node → END
 
     Orchestrator dispatches agents conditionally via Send().
     Each agent uses a conditional edge to route to its tools node
     or directly to the synthesizer.
 
 HITL:
-    order_agent_node uses interrupt() to pause execution when the user
-    query is missing an order ID / tracking ID / email.  The caller
+    email_agent_node and jira_agent_node use interrupt() to pause execution when the user
+    query is missing an email/ jira confirmation.  The caller
     resumes with Command(resume=<user_input>).
 """
 
@@ -36,6 +36,8 @@ from agents import (
     jira_tools_node,
     should_continue_jira,
     synthesizer_node,
+    email_checker_node,
+    email_or_jira_checker
 )
 from logger import setup_logger
 
@@ -51,6 +53,8 @@ def build_graph():
     builder.add_node("orchestrator", orchestrator_node)
     builder.add_node("rag_agent_node", rag_agent_node)
     builder.add_node("rag_tools_node", rag_tools_node)
+    builder.add_node("email_checker_node", email_checker_node)
+    builder.add_node("email_or_jira_checker", email_or_jira_checker)
     builder.add_node("jira_agent_node", jira_agent_node)
     builder.add_node("jira_tools_node", jira_tools_node)
     builder.add_node("synthesizer_node", synthesizer_node)
@@ -65,9 +69,10 @@ def build_graph():
     builder.add_conditional_edges(
         "rag_agent_node",
         should_continue_rag,
-        {"rag_tools_node": "rag_tools_node", "jira_agent_node": "jira_agent_node", "synthesizer_node": "synthesizer_node"},
+        {"rag_tools_node": "rag_tools_node", "email_checker_node": "email_checker_node", "synthesizer_node": "synthesizer_node"},
     )
     builder.add_edge("rag_tools_node", "rag_agent_node")
+    builder.add_edge("email_checker_node", "email_or_jira_checker")
 
     # Jira agent: conditional → tools (loop) or synthesizer
     builder.add_conditional_edges(

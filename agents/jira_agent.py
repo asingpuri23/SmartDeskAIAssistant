@@ -16,7 +16,7 @@ from langchain_core.messages import (
 from langgraph.types import interrupt
 from config import llm
 from state import SmartdeskAIState
-from agents.prompts import JIRA_AGENT_PROMPT
+from agents.prompts import EMAIL_INTERRUPT, JIRA_AGENT_PROMPT, JIRA_CONFIRMATION_INTERRUPT
 from tools.jira_tools import jira_tools
 from logger import setup_logger
 
@@ -32,39 +32,48 @@ def jira_agent_node(state: SmartdeskAIState) -> dict:
 
     existing = state.get("jira_messages") or []
 
-    interrupt_response = state.get("interrupt_response", None)
-    logger.info(f"Interrupt response: {interrupt_response}")
+    user_email_response = state.get("user_email", "")
+    if state.get("user_email", "") == "":
+        logger.info("User email not available, unable to create/search jira")
+        user_email_response = interrupt(EMAIL_INTERRUPT)
+        state["user_email"] = user_email_response.get("user_email", "")
+    logger.info(f"User email: {state.get('user_email', '')}")
+    jira_interrupt_response = state.get("interrupt_response", None)
+    logger.info(f"Interrupt response: {jira_interrupt_response}")
 
-    if interrupt_response:
-        if interrupt_response.lower() == "yes":
-            logger.info("User confirmed to create a JIRA ticket. Continuing...")
-        elif interrupt_response.lower() == "no":
-            logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
-            return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
-
+    additional_detail = None
     rag_response = state.get("rag_messages", [])
     logger.info(f"RAG response: {rag_response[-1].content if rag_response else 'No RAG response'}")
     last_rag_response = rag_response[-1] if rag_response else None
-    if last_rag_response and (not interrupt_response):
-            if ('not found' in last_rag_response.content.lower()) or ('no relevant information' in last_rag_response.content.lower() or 'couldn\'t find' in last_rag_response.content.lower()):
-                logger.info("RAG agent did not find relevant information. Invoking JIRA agent with user confirmation...")
-                user_confirmation_response = interrupt(
-                    "We could not find relevant information. Should I create a JIRA ticket for this issue? Please respond with 'yes' or 'no'."
-                )
-                if user_confirmation_response['interrupt_response'].lower() != 'yes':
-                    logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
-                    return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
-                else:
-                    logger.info("User confirmed to create a JIRA ticket. Continuing with JIRA agent...")
-                    interrupt_response = ""
+    if jira_interrupt_response:
+        if "yes" in jira_interrupt_response.lower():
+            logger.info("User confirmed to create a JIRA ticket. Continuing...")
+        elif "no" in jira_interrupt_response.lower():
+            logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
+            return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
+    elif not jira_interrupt_response and last_rag_response:
+         user_confirmation_response = interrupt(JIRA_CONFIRMATION_INTERRUPT)
+         state["interrupt_response"] = user_confirmation_response
+         jira_interrupt_response = user_confirmation_response
+         if "yes" in jira_interrupt_response.lower():
+                     logger.info("User confirmed to create a JIRA ticket. Continuing...")
+                     if len(jira_interrupt_response) > 5:
+                         logger.info("Additional details provided by user: %s", jira_interrupt_response[3:])
+                         additional_detail = jira_interrupt_response[3:]
+         elif "no" in jira_interrupt_response.lower():
+                     logger.info("User declined to create a JIRA ticket. Exiting JIRA agent.")
+                     return {"jira_messages": existing, "jira_response": "User declined to create a JIRA ticket."}
+         
+         logger.info("interrupt_response is %s", jira_interrupt_response)
 
     if not existing:
         # First call — conversation history is persisted via MemorySaver
         logger.info("Processing IT support query...")
+
         history = state.get("messages", [])[-6:]
 
         all_msgs = [
-            SystemMessage(content=JIRA_AGENT_PROMPT),
+            SystemMessage(content=JIRA_AGENT_PROMPT + "\nUser email: " + state.get("user_email", "") + "\nAdditional query details: " + (additional_detail if additional_detail else "")),
             *history,
             HumanMessage(content=state["user_query"]),
         ]
@@ -74,6 +83,7 @@ def jira_agent_node(state: SmartdeskAIState) -> dict:
         all_msgs = existing
 
     response = jira_llm.invoke(all_msgs)
+    logger.info("JIRA agent response: %s", response.content)
     all_msgs = [*all_msgs, response]
 
     has_tools = bool(getattr(response, "tool_calls", None))
@@ -85,8 +95,8 @@ def jira_agent_node(state: SmartdeskAIState) -> dict:
         update["jira_response"] = response.content
         update["messages"] = [response]
         
-    update["interrupt_response"] = interrupt_response  # Preserve the interrupt response for further processing
-
+    update["interrupt_response"] = jira_interrupt_response  # Preserve the interrupt response for further processing
+    update["user_email"] = user_email_response  # Preserve the user email in the state
     return update
 
 

@@ -39,7 +39,7 @@ GUIDELINES:
 - For greetings (with no it support context), respond warmly and offer to help.
 - For any IT support or HR related query, ALWAYS call search_query_using_rag first — never ask
   clarifying questions without searching first. Show results, then offer to refine.
-- If no relevant results are found, always return 'not found' in response androute the query to [jira_agent] for creating the issue.
+- If no relevant results are found, always return 'not found' in response and route the query to [jira_agent] for creating the issue.
 """
 
 JIRA_AGENT_PROMPT = """\
@@ -54,10 +54,12 @@ AVAILABLE TOOLS:
 
 GUIDELINES:
 - If the user query is about a Jira issue, ALWAYS call search_jira_tickets first to check if the issue already exists. If it does, provide the issue key and URL. If it doesn't, ask the user for details and create a new ticket using create_jira_ticket.
-- If the query is about a company policy, hr policy or IT support, offer to create a Jira ticket for the user to track the issue.
-- Always ask the user before creating a new Jira ticket, ask them to respond with "yes" to confirm or "no" to decline.
-- Once user confirms, call create_jira_ticket and provide the issue key and URL in your response.
-- Whenever search_jira_tickets is called, add reporter as the currentUser in the jql query to ensure the user only sees their own tickets.
+- If the query is about a company policy, hr policy or IT support, create a Jira ticket by calling create_jira_ticket, add user_email as the reporter name in the issue description and provide the issue key and URL in your response.
+- Use user email attached in this prompt as the reporter field value while creating jira tickets. If the email is not provided, use "Unknown" as the reporter name.
+- Call search_jira_tickets when user asks for the status of an existing Jira issue. If the issue is found, provide the issue key, URL, and status. If not found, inform the user that the issue does not exist.
+- Whenever search_jira_tickets is called and user_email is provided, use it to filter the search results to only show issues reported by that user.
+- Always provide the issue key and jira URL in your response when creating or retrieving Jira issues.
+- On getting failure response from Jira API, inform the user that the action could not be completed and suggest trying again later.
 """
 
 SYNTHESIZER_PROMPT = """\
@@ -66,5 +68,15 @@ Combine the responses from specialist agents into a single, coherent, friendly r
 Keep it concise and conversational — avoid
 markdown formatting like **, bullet points, or numbered lists. Use natural speech
 phrasing instead.
+If a url is present in the response, include it in your reply. If multiple urls are present, include all of them.
 If only one agent responded, just clean up and present that response.
+"""
+
+EMAIL_INTERRUPT = """\
+Requested information seems to be missing from our records.
+Please provide your email address to create/search a JIRA ticket.
+"""
+
+JIRA_CONFIRMATION_INTERRUPT = """\
+We could not find relevant information. Should I create a JIRA ticket for this issue? Please respond with 'yes' or 'no'. Add any more details if needed.
 """

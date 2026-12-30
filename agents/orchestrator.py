@@ -12,6 +12,7 @@ from config import llm
 from state import SmartdeskAIState
 from agents.prompts import ORCHESTRATOR_PROMPT
 from logger import setup_logger
+import re
 
 logger = setup_logger("smartdeskai.orchestrator")
 
@@ -27,6 +28,12 @@ class OrchestratorDecision(BaseModel):
 
 routing_llm = llm.with_structured_output(OrchestratorDecision)
 
+def extract_email_from_query(query: str) -> str:
+    """Extracts an email address from the user query if present."""
+
+    email_pattern = r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"
+    match = re.search(email_pattern, query)
+    return match.group(0) if match else ""
 
 def orchestrator_node(
     state: SmartdeskAIState,
@@ -35,6 +42,9 @@ def orchestrator_node(
 
     query = state["user_query"]
     logger.info("Routing query: %s", query[:60])
+    email_id = extract_email_from_query(query)
+    if(email_id == ""):
+        email_id = state.get("user_email", "")
 
     # Conversation history is persisted via MemorySaver — just use it
     history = state.get("messages", [])[-6:]
@@ -55,6 +65,8 @@ def orchestrator_node(
         "jira_response": "",
         "final_answer": "",
         "interrupt_response": "",
+        "user_email": email_id,
+        "max_iterations": 0
     }
 
     sends = [Send(f"{agent}_node", clean_state) for agent in decision.agents]
@@ -63,4 +75,7 @@ def orchestrator_node(
             "rag_response": "",
             "jira_response": "",
             "final_answer": "",
-            "interrupt_response": ""})
+            "interrupt_response": "",
+            "user_email": email_id,
+            "max_iterations": 0})
+    

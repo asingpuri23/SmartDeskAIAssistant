@@ -40,9 +40,10 @@ def rag_agent_node(state: SmartdeskAIState) -> dict:
         history = state.get("messages", [])[-6:]
 
         all_msgs = [
+            HumanMessage(content=state["user_query"]),
             SystemMessage(content=RAG_AGENT_PROMPT),
             *history,
-            HumanMessage(content=state["user_query"]),
+            
         ]
     else:
         # Subsequent call — tool results already in rag_messages
@@ -89,6 +90,6 @@ def should_continue_rag(state: SmartdeskAIState) -> str:
         logger.info("RAG agent last message: %s", last.content)
         if getattr(last, "tool_calls", None):
             return "rag_tools_node"
-        elif('not found' in last.content.lower() or 'no results' in last.content.lower() or 'couldn\'t find' in last.content.lower() or 'our support team' in last.content.lower() or 'search did not' in last.content.lower()):
-            return "jira_agent_node"
+        elif('not found' in last.content.lower() or 'no results' in last.content.lower() or 'couldn\'t find' in last.content.lower() or 'our support team' in last.content.lower() or 'search did not' in last.content.lower() or 'not available' in last.content.lower() or 'could not find' in last.content.lower() or 'no relevant information' in last.content.lower() or 'HR department or the relevant company contact for further assistance' in last.content.lower() or 'no specific information' in last.content.lower()):
+            return "email_checker_node"
     return "synthesizer_node"

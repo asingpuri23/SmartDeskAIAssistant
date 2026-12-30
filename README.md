@@ -111,3 +111,6 @@ Please provide your email address to create/search a JIRA ticket.
 User: aditi.singpuri.23@gmail.com
 
 Response: The status of your last JIRA issue, KAN-14, is currently "To Do". You can check out more details about the issue by visiting this link: http://jira.example.com/browse/KAN-14. If you have any more questions or need further assistance, feel free to ask!
+
+## Notes
+Kindly replace OPENAI_API_KEY and JIRA_API_TOKEN with valid values in the .env file to run the code

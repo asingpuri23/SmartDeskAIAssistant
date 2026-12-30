@@ -134,7 +134,7 @@ class RAGRetriever:
         with open(parent_dir / "data/sample.json", "r") as f:
             data = json.load(f)
         print("full data length: ", len(data))
-        data = data[:100]
+        #data = data[:100]
 
         self.df = pd.DataFrame( columns=["Combined_text", "sparse_Embedding", "dense_Embedding"])
         self.df["Combined_text"] = data
